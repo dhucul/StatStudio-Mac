@@ -13,7 +13,8 @@ public static class RegressionExtensions
     /// <summary>Polynomial regression of y on x of the given degree (predictors x, x², …).</summary>
     public static RegressionResult Polynomial(double[] x, double[] y, int degree, string xName = "X", string response = "Y")
     {
-        if (degree < 1) throw new ArgumentException("Degree must be >= 1.");
+        if (degree < 1 || degree >= y.Length - 1 || x.Length != y.Length)
+            throw new ArgumentException("Polynomial degree requires enough paired observations.");
         var preds = new double[degree][];
         var names = new string[degree];
         for (int d = 1; d <= degree; d++)

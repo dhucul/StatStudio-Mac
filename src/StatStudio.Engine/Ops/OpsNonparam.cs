@@ -67,7 +67,7 @@ internal static class OpsNonparam
         var sb = new StringBuilder();
         foreach (var n in Strings(req, "columns"))
         {
-            var v = Require(ws, n).NumericValues();
+            var v = Require(ws, n).OrderedNumericValues();
             if (v.Length < 3) { sb.Append(Out.Raw($"{n}: need at least 3 values.")); continue; }
             sb.Append(Out.Raw(NonparametricFormatters.RunsTest(Nonparametric.RunsTest(v), n)));
         }

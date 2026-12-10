@@ -12,16 +12,35 @@ public static class Correlation
     {
         int n = Math.Min(x.Length, y.Length);
         if (n < 2) return (double.NaN, double.NaN, n);
+        double sx = 0, sy = 0;
+        for (int i = 0; i < n; i++)
+        {
+            sx = Math.Max(sx, Math.Abs(x[i]));
+            sy = Math.Max(sy, Math.Abs(y[i]));
+        }
+        if (sx == 0 || sy == 0) return (double.NaN, double.NaN, n);
+        // Exact power-of-two rescaling also preserves nearby floating-point values.
+        int ex = Math.ILogB(sx), ey = Math.ILogB(sy);
+        double x0 = Math.ScaleB(x[0], -ex), y0 = Math.ScaleB(y[0], -ey);
         double mx = 0, my = 0;
-        for (int i = 0; i < n; i++) { mx += x[i]; my += y[i]; }
-        mx /= n; my /= n;
+        for (int i = 0; i < n; i++)
+        {
+            mx += Math.ScaleB(x[i], -ex) - x0;
+            my += Math.ScaleB(y[i], -ey) - y0;
+        }
+        mx /= n;
+        my /= n;
         double sxy = 0, sxx = 0, syy = 0;
         for (int i = 0; i < n; i++)
         {
-            double dx = x[i] - mx, dy = y[i] - my;
-            sxy += dx * dy; sxx += dx * dx; syy += dy * dy;
+            double dx = (Math.ScaleB(x[i], -ex) - x0) - mx;
+            double dy = (Math.ScaleB(y[i], -ey) - y0) - my;
+            sxy += dx * dy;
+            sxx += dx * dx;
+            syy += dy * dy;
         }
-        double r = (sxx > 0 && syy > 0) ? sxy / Math.Sqrt(sxx * syy) : double.NaN;
+        double r = sxx > 0 && syy > 0
+            ? Math.Clamp(sxy / (Math.Sqrt(sxx) * Math.Sqrt(syy)), -1, 1) : double.NaN;
         return (r, PFromR(r, n), n);
     }
 
@@ -44,7 +63,10 @@ public static class Correlation
         var N = new int[k, k];
         for (int i = 0; i < k; i++)
         {
-            R[i, i] = 1; P[i, i] = double.NaN; N[i, i] = cols[i].NumericValues().Length;
+            var values = cols[i].NumericValues();
+            R[i, i] = values.Length >= 2 && values.Any(v => v != values[0]) ? 1 : double.NaN;
+            P[i, i] = double.NaN;
+            N[i, i] = values.Length;
             for (int j = i + 1; j < k; j++)
             {
                 var (xs, ys) = Columns.Pairwise(cols[i], cols[j]);
@@ -62,6 +84,6 @@ public static class Correlation
         if (n < 3 || double.IsNaN(r)) return double.NaN;
         if (Math.Abs(r) >= 1.0) return 0.0;
         double t = r * Math.Sqrt((n - 2) / (1 - r * r));
-        return 2 * (1 - new StudentT(0, 1, n - 2).CumulativeDistribution(Math.Abs(t)));
+        return 2 * new StudentT(0, 1, n - 2).CumulativeDistribution(-Math.Abs(t));
     }
 }

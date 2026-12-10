@@ -13,7 +13,7 @@ internal static class OpsData
         bool hasHeader = Bool(req, "hasHeader", true);
         var ws = path.EndsWith(".xlsx", StringComparison.OrdinalIgnoreCase)
             ? WorksheetIo.ReadXlsx(path, hasHeader)
-            : WorksheetIo.ReadCsv(path, hasHeader);
+            : WorksheetIo.ReadCsv(path, hasHeader, Bool(req, "detectDelimiter"));
         res.Worksheet = WorksheetBridge.ToDto(ws);
         res.StatusTitle = "Imported";
         res.SessionText = Out.Raw($"Opened '{Path.GetFileName(path)}' — {ws.ColumnCount} columns, {ws.RowCount} rows.");

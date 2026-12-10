@@ -12,6 +12,8 @@ internal static class Dispatcher
         var res = new EngineResponse { Id = req.Id, Ok = true };
         try
         {
+            if (req.Params is { ValueKind: not System.Text.Json.JsonValueKind.Object })
+                throw new ArgumentException("params must be an object.");
             switch (req.Op)
             {
                 case "ping": res.SessionText = "pong"; break;

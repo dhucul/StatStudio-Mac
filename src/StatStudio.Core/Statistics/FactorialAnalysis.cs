@@ -82,18 +82,19 @@ public static class FactorialAnalysis
         var design = Matrix<double>.Build.Dense(n, parameterCount, 1);
         for (int j = 0; j < independent.Count; j++)
             for (int i = 0; i < n; i++) design[i, j + 1] = independent[j].Column[i];
-        var svd = design.Svd();
+        var qr = design.QR(MathNet.Numerics.LinearAlgebra.Factorization.QRMethod.Thin);
+        var triangular = qr.R;
+        var svd = triangular.Svd(computeVectors: false);
         if (svd.Rank < parameterCount)
             throw new ArgumentException("The factorial model is rank-deficient after accounting for aliases.");
 
-        var beta = design.QR().Solve(Vector<double>.Build.DenseOfArray(y));
+        var beta = qr.Solve(Vector<double>.Build.DenseOfArray(y));
         var fitted = design * beta;
         double sse = 0;
         for (int i = 0; i < n; i++) sse += Math.Pow(y[i] - fitted[i], 2);
         double ssModel = Math.Max(0, ssTotal - sse);
-        Matrix<double>? covarianceScale = dfPe > 0
-            ? design.TransposeThisAndMultiply(design).Inverse()
-            : null;
+        var inverseR = dfPe > 0 ? triangular.Inverse() : null;
+        var covarianceScale = inverseR?.Multiply(inverseR.Transpose());
 
         var terms = new List<FactorialTerm> {
             MakeTerm("Constant", double.NaN, beta[0], covarianceScale?[0, 0], msErr, tDist)
@@ -130,7 +131,7 @@ public static class FactorialAnalysis
             : double.NaN;
         double t = se > 0 ? coef / se : double.NaN;
         double p = distribution != null && !double.IsNaN(t)
-            ? 2 * (1 - distribution.CumulativeDistribution(Math.Abs(t)))
+            ? 2 * distribution.CumulativeDistribution(-Math.Abs(t))
             : double.NaN;
         return new FactorialTerm(name, effect, coef, se, t, p);
     }

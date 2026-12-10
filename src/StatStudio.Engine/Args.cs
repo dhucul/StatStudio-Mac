@@ -16,8 +16,9 @@ internal static class Args
     public static string? Str(EngineRequest req, string key)
     {
         if (req.Params is { } e && e.ValueKind == JsonValueKind.Object &&
-            e.TryGetProperty(key, out var v) && v.ValueKind == JsonValueKind.String)
-            return v.GetString();
+            e.TryGetProperty(key, out var v))
+            return v.ValueKind == JsonValueKind.String ? v.GetString()
+                : throw new ArgumentException($"'{key}' must be a string.");
         return null;
     }
 
@@ -27,10 +28,13 @@ internal static class Args
     public static string[] Strings(EngineRequest req, string key)
     {
         if (req.Params is { } e && e.ValueKind == JsonValueKind.Object &&
-            e.TryGetProperty(key, out var v) && v.ValueKind == JsonValueKind.Array)
-            return v.EnumerateArray()
-                    .Where(x => x.ValueKind == JsonValueKind.String)
-                    .Select(x => x.GetString()!).ToArray();
+            e.TryGetProperty(key, out var v))
+        {
+            if (v.ValueKind != JsonValueKind.Array ||
+                v.EnumerateArray().Any(x => x.ValueKind != JsonValueKind.String))
+                throw new ArgumentException($"'{key}' must be an array of strings.");
+            return v.EnumerateArray().Select(x => x.GetString()!).ToArray();
+        }
         return Array.Empty<string>();
     }
 
@@ -95,6 +99,7 @@ internal static class Args
         {
             if (v.ValueKind == JsonValueKind.True) return true;
             if (v.ValueKind == JsonValueKind.False) return false;
+            throw new ArgumentException($"'{key}' must be a boolean.");
         }
         return dflt;
     }
@@ -114,6 +119,7 @@ internal static class Args
     {
         "less" => Alternative.Less,
         "greater" => Alternative.Greater,
-        _ => Alternative.TwoSided,
+        null or "twosided" => Alternative.TwoSided,
+        _ => throw new ArgumentException($"'{key}' must be twosided, less or greater."),
     };
 }

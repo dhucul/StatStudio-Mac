@@ -102,6 +102,6 @@ public static class AnovaExtensions
     private static double PF(double f, int d1, int d2)
     {
         if (double.IsNaN(f) || d1 <= 0 || d2 <= 0) return double.NaN;
-        return 1 - new FisherSnedecor(d1, d2).CumulativeDistribution(f);
+        return HypothesisTests.FUpperTail(f, d1, d2);
     }
 }

@@ -13,6 +13,8 @@ public static class ResponseSurface
         bool randomize = true, int seed = 12345)
     {
         if (k < 2 || k > 5) throw new ArgumentException("CCD supports 2..5 factors.");
+        if (centerPoints < 0 || centerPoints > 100_000 - ((1 << k) + 2 * k))
+            throw new ArgumentException("Center points must be non-negative and the design at most 100,000 runs.");
         int cube = 1 << k;
         double alpha = faceCentered ? 1.0 : Math.Pow(cube, 0.25);
 
@@ -38,6 +40,8 @@ public static class ResponseSurface
     public static RsmDesign BoxBehnken(int k, int centerPoints = 3, bool randomize = true, int seed = 12345)
     {
         if (k < 3 || k > 5) throw new ArgumentException("Box-Behnken supports 3..5 factors.");
+        if (centerPoints < 0 || centerPoints > 100_000 - 2 * k * (k - 1))
+            throw new ArgumentException("Center points must be non-negative and the design at most 100,000 runs.");
         var runs = new List<RsmRun>();
         int std = 0;
         for (int i = 0; i < k; i++)

@@ -32,7 +32,7 @@ internal static class OpsDoe
 
     public static void CreateFractional(EngineRequest req, EngineResponse res)
     {
-        int factors = Int(req, "factors", 3);
+        int factors = Int(req, "factors", 4);
         int runs = Int(req, "runs", 8);
         var design = DoeDesign.FractionalFactorial(factors, runs, Bool(req, "randomize"));
         var ws = new Worksheet { Name = $"FracFactorial_{factors}f{runs}r" };
@@ -81,7 +81,7 @@ internal static class OpsDoe
         foreach (var run in design.RunList)
         {
             so.Add(run.StdOrder.ToString()); ro.Add(run.RunOrder.ToString()); pt.Add(run.PointType);
-            for (int j = 0; j < fcols.Count; j++) fcols[j].Add(run.Factors[j].ToString("0.#####", Inv));
+            for (int j = 0; j < fcols.Count; j++) fcols[j].Add(run.Factors[j].ToString("R", Inv));
         }
         res.Worksheet = WorksheetBridge.ToDto(ws);
         res.StatusTitle = "Create Response Surface";
@@ -117,7 +117,7 @@ internal static class OpsDoe
         foreach (var run in design.RunList)
         {
             so.Add(run.StdOrder.ToString()); ro.Add(run.RunOrder.ToString()); pt.Add(run.PointType);
-            for (int j = 0; j < ccols.Count; j++) ccols[j].Add(run.Components[j].ToString("0.#####", Inv));
+            for (int j = 0; j < ccols.Count; j++) ccols[j].Add(run.Components[j].ToString("R", Inv));
         }
         res.Worksheet = WorksheetBridge.ToDto(ws);
         res.StatusTitle = "Create Mixture Design";

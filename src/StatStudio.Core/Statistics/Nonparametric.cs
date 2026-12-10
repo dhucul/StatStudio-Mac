@@ -91,10 +91,11 @@ public static class Nonparametric
 
         double tie = Ranking.TieCorrection(all);
         double c = 1 - tie / ((double)n * n * n - n);
-        if (c > 0) h /= c;
+        if (c <= 0) throw new ArgumentException("Kruskal-Wallis requires variation in pooled ranks.");
+        h /= c;
 
         int df = k - 1;
-        double p = 1 - new ChiSquared(df).CumulativeDistribution(h);
+        double p = MathNet.Numerics.SpecialFunctions.GammaUpperRegularized(df / 2.0, Math.Max(0, h) / 2.0);
         return new KruskalWallisResult(groupStats, h, df, p);
     }
 
@@ -110,7 +111,7 @@ public static class Nonparametric
         double p = alt switch
         {
             Alternative.Less => bin.CumulativeDistribution(above),                 // few above
-            Alternative.Greater => 1 - (above > 0 ? bin.CumulativeDistribution(above - 1) : 0),
+            Alternative.Greater => bin.CumulativeDistribution(n - above),
             _ => TwoSidedBinomial(Math.Min(below, above), n),
         };
         return new SignTestResult(n, below, equal, above, Median(x), Math.Min(1.0, p), alt);
@@ -149,8 +150,8 @@ public static class Nonparametric
         return alt switch
         {
             Alternative.Less => Normal.CDF(0, 1, z),
-            Alternative.Greater => 1 - Normal.CDF(0, 1, z),
-            _ => 2 * (1 - Normal.CDF(0, 1, Math.Abs(z))),
+            Alternative.Greater => Normal.CDF(0, 1, -z),
+            _ => 2 * Normal.CDF(0, 1, -Math.Abs(z)),
         };
     }
 

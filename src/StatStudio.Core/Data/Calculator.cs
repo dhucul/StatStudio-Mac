@@ -147,7 +147,7 @@ public static class Calculator
                 SkipWs();
                 char c = Peek();
                 if (c == '(') { _pos++; var e = ParseExpr(); SkipWs(); Expect(')'); return e; }
-                if (c == '\'') return Column(ReadQuoted());
+                if (c == '\'') return Column(ReadQuoted(), literal: true);
                 if (char.IsDigit(c) || c == '.') return Number();
                 if (char.IsLetter(c)) return Identifier();
                 throw new FormatException($"Unexpected character '{c}' at position {_pos}.");
@@ -193,9 +193,10 @@ public static class Calculator
             throw new FormatException($"Unknown function '{name}'.");
         }
 
-        private Func<int, double> Column(string name)
+        private Func<int, double> Column(string name, bool literal = false)
         {
-            int idx = ResolveColumn(name);
+            int idx = literal ? _ws.IndexOf(name) : ResolveColumn(name);
+            if (idx < 0) throw new FormatException($"Unknown column '{name}'.");
             var vals = ColumnValues(idx);
             return r => r < vals.Length ? vals[r] : double.NaN;
         }

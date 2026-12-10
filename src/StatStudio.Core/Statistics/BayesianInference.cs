@@ -36,7 +36,7 @@ public static class Bayes
         double alpha = 1 - conf;
         double lo = beta.InverseCumulativeDistribution(alpha / 2);
         double hi = beta.InverseCumulativeDistribution(1 - alpha / 2);
-        double pgt = 1 - beta.CumulativeDistribution(threshold);
+        double pgt = Beta.CDF(pb, pa, 1 - threshold);
         return new BayesProportionResult(priorA, priorB, x, n, pa, pb, mean, mode, sd, lo, hi, conf, pgt, threshold);
     }
 
@@ -52,7 +52,7 @@ public static class Bayes
         double postMean = (priorMean * priorPrec + xbar * dataPrec) * postVar;
         double postSd = Math.Sqrt(postVar);
         double z = Normal.InvCDF(0, 1, 1 - (1 - conf) / 2);
-        double pgt = 1 - Normal.CDF(postMean, postSd, threshold);
+        double pgt = Normal.CDF(0, 1, (postMean - threshold) / postSd);
         return new BayesNormalMeanResult("Normal mean (known σ)", postMean, postSd, double.PositiveInfinity,
             postMean - z * postSd, postMean + z * postSd, conf, pgt, threshold);
     }
@@ -67,7 +67,7 @@ public static class Bayes
         double df = n - 1;
         var t = new StudentT(0, 1, df);
         double tc = t.InverseCumulativeDistribution(1 - (1 - conf) / 2);
-        double pgt = scale > 0 ? 1 - t.CumulativeDistribution((threshold - xbar) / scale) : double.NaN;
+        double pgt = scale > 0 ? t.CumulativeDistribution((xbar - threshold) / scale) : double.NaN;
         return new BayesNormalMeanResult("Normal mean (Jeffreys prior)", xbar, PosteriorSd(scale, df), df,
             xbar - tc * scale, xbar + tc * scale, conf, pgt, threshold);
     }

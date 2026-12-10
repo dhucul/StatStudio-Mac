@@ -11,6 +11,12 @@ public sealed class Worksheet
     public int ColumnCount => _columns.Count;
     public int RowCount => _columns.Count == 0 ? 0 : _columns.Max(c => c.Count);
 
+    public static void CheckSize(int rows, int columns)
+    {
+        if (columns > 16_384 || (long)rows * columns > 2_000_000)
+            throw new ArgumentException("Worksheet exceeds 16,384 columns or two million rectangular cells.");
+    }
+
     public DataColumn this[int index] => _columns[index];
 
     public DataColumn AddColumn(string? name = null, ColumnType type = ColumnType.Numeric)

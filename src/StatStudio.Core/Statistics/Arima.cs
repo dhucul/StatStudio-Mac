@@ -22,7 +22,7 @@ public static class Arima
     {
         if (p < 0 || q < 0 || d < 0 || p > 5 || q > 5 || d > 2)
             throw new ArgumentException("ARIMA orders out of range (p,q ≤ 5, d ≤ 2).");
-        if (forecasts < 0) throw new ArgumentException("Forecast count must be non-negative.");
+        if (forecasts is < 0 or > 100_000) throw new ArgumentException("Forecast count must be from 0 through 100,000.");
 
         double[] w = series;
         for (int i = 0; i < d; i++) w = Diff(w);
@@ -223,7 +223,7 @@ public static class Arima
     private static ArimaTerm MakeTerm(string name, double coef, double se, StudentT t)
     {
         double tv = se > 0 ? coef / se : double.NaN;
-        double pv = !double.IsNaN(tv) ? 2 * (1 - t.CumulativeDistribution(Math.Abs(tv))) : double.NaN;
+        double pv = !double.IsNaN(tv) ? 2 * t.CumulativeDistribution(-Math.Abs(tv)) : double.NaN;
         return new ArimaTerm(name, coef, se, tv, pv);
     }
 }

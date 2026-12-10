@@ -21,7 +21,7 @@ public static class TimeSeries
 {
     // ---- autocorrelation ---------------------------------------------------
 
-    public static AcfResult Autocorrelation(double[] y, int maxLag)
+    public static AcfResult Autocorrelation(double[] y, int maxLag, bool includePartial = true)
     {
         int n = y.Length;
         if (n == 0 || maxLag < 0) throw new ArgumentException("ACF needs data and a non-negative maximum lag.");
@@ -38,20 +38,24 @@ public static class TimeSeries
             acf[k] = denom > 0 ? num / denom : double.NaN;
         }
 
+        if (!includePartial) return new AcfResult(n, acf, Array.Empty<double>());
+
         // Partial autocorrelation via Durbin-Levinson recursion.
         var pacf = new double[maxLag + 1];
-        var phi = new double[maxLag + 1, maxLag + 1];
-        if (maxLag >= 1) { pacf[1] = acf[1]; phi[1, 1] = acf[1]; }
+        var previous = new double[maxLag + 1];
+        var current = new double[maxLag + 1];
+        if (maxLag >= 1) { pacf[1] = acf[1]; previous[1] = acf[1]; }
         for (int k = 2; k <= maxLag; k++)
         {
             double num = acf[k];
-            for (int j = 1; j < k; j++) num -= phi[k - 1, j] * acf[k - j];
+            for (int j = 1; j < k; j++) num -= previous[j] * acf[k - j];
             double den = 1.0;
-            for (int j = 1; j < k; j++) den -= phi[k - 1, j] * acf[j];
+            for (int j = 1; j < k; j++) den -= previous[j] * acf[j];
             double phikk = den != 0 ? num / den : 0;
-            phi[k, k] = phikk;
-            for (int j = 1; j < k; j++) phi[k, j] = phi[k - 1, j] - phikk * phi[k - 1, k - j];
+            current[k] = phikk;
+            for (int j = 1; j < k; j++) current[j] = previous[j] - phikk * previous[k - j];
             pacf[k] = phikk;
+            (previous, current) = (current, previous);
         }
         return new AcfResult(n, acf, pacf);
     }
@@ -60,7 +64,7 @@ public static class TimeSeries
 
     public static TrendResult LinearTrend(double[] y, int forecasts = 0)
     {
-        if (forecasts < 0) throw new ArgumentException("Forecast count must be non-negative.");
+        if (forecasts is < 0 or > 100_000) throw new ArgumentException("Forecast count must be from 0 through 100,000.");
         int n = y.Length;
         var t = Enumerable.Range(1, n).Select(i => (double)i).ToArray();
         var reg = Regression.SimpleLinear(t, y, "t", "Y");
@@ -72,7 +76,7 @@ public static class TimeSeries
 
     public static TrendResult QuadraticTrend(double[] y, int forecasts = 0)
     {
-        if (forecasts < 0) throw new ArgumentException("Forecast count must be non-negative.");
+        if (forecasts is < 0 or > 100_000) throw new ArgumentException("Forecast count must be from 0 through 100,000.");
         int n = y.Length;
         var t = Enumerable.Range(1, n).Select(i => (double)i).ToArray();
         var reg = RegressionExtensions.Polynomial(t, y, 2, "t", "Y");
@@ -88,20 +92,35 @@ public static class TimeSeries
     {
         int n = y.Length;
         if (length <= 0 || length > n) throw new ArgumentException("Moving-average length must be from 1 through the series length.");
-        if (forecasts < 0) throw new ArgumentException("Forecast count must be non-negative.");
+        if (forecasts is < 0 or > 100_000) throw new ArgumentException("Forecast count must be from 0 through 100,000.");
         var fitted = new double[n];
         Array.Fill(fitted, double.NaN);
         // Trailing smoothing includes the current point and never future data.
-        for (int i = 0; i < n; i++)
+        bool scaleFirst = y.Any(v => Math.Abs(v) > double.MaxValue / (2.0 * length));
+        double divisor = scaleFirst ? length : 1;
+        double sum = 0, compensation = 0;
+        void Add(double value)
         {
-            int lo = i - length + 1;
-            int hi = i;
-            if (lo < 0 || hi >= n) continue;
-            double sum = 0;
-            for (int j = lo; j <= hi; j++) sum += y[j];
-            fitted[i] = sum / length;
+            double next = sum + value;
+            compensation += Math.Abs(sum) >= Math.Abs(value) ? (sum - next) + value : (value - next) + sum;
+            sum = next;
         }
-        double last = y.Skip(Math.Max(0, n - length)).Average();
+        for (int i = length - 1; i < n; i++)
+        {
+            int first = i - length + 1;
+            if (first % length == 0)
+            {
+                sum = compensation = 0;
+                for (int j = first; j <= i; j++) Add(y[j] / divisor);
+            }
+            else
+            {
+                Add(-y[first - 1] / divisor);
+                Add(y[i] / divisor);
+            }
+            fitted[i] = scaleFirst ? sum + compensation : (sum + compensation) / length;
+        }
+        double last = fitted[^1];
         var fc = Enumerable.Repeat(last, forecasts).ToArray();
         return new SmoothingResult("Moving Average (trailing)", new[] { ("Length", (double)length) },
             fitted, fc, Accuracy(y, fitted));
@@ -152,12 +171,12 @@ public static class TimeSeries
         int n = y.Length;
         if (period < 2) throw new ArgumentException("Seasonal period must be at least 2.");
         ValidateSmoothing(n, forecasts, ("alpha", alpha), ("beta", beta), ("gamma", gamma));
-        if (n < 2 * period) throw new ArgumentException("Winters needs at least two full seasons of data.");
+        if (period > n / 2) throw new ArgumentException("Winters needs at least two full seasons of data.");
 
         double level = y.Take(period).Average();
         double level2 = y.Skip(period).Take(period).Average();
         double trend = (level2 - level) / period;
-        var seasonal = new double[n + forecasts + period];
+        var seasonal = new double[n];
         for (int i = 0; i < period; i++)
             seasonal[i] = multiplicative ? (level != 0 ? y[i] / level : 1) : y[i] - level;
 
@@ -197,7 +216,7 @@ public static class TimeSeries
     public static DecompositionResult Decompose(double[] y, int period, bool multiplicative)
     {
         int n = y.Length;
-        if (period < 2 || n < 2 * period)
+        if (period < 2 || period > n / 2)
             throw new ArgumentException("Decomposition needs a period of at least 2 and two full seasons.");
         var trend = new double[n];
         Array.Fill(trend, double.NaN);
@@ -266,7 +285,7 @@ public static class TimeSeries
     private static void ValidateSmoothing(int count, int forecasts, params (string Name, double Value)[] coefficients)
     {
         if (count == 0) throw new ArgumentException("Smoothing needs at least one observation.");
-        if (forecasts < 0) throw new ArgumentException("Forecast count must be non-negative.");
+        if (forecasts is < 0 or > 100_000) throw new ArgumentException("Forecast count must be from 0 through 100,000.");
         foreach (var (name, value) in coefficients)
             if (value is < 0 or > 1 || !double.IsFinite(value))
                 throw new ArgumentException($"{name} must be from 0 through 1.");

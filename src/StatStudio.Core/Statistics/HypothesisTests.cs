@@ -104,7 +104,7 @@ public static class HypothesisTests
     public static OnePropResult OneProportion(int x, int n, double p0 = 0.5,
         double conf = 0.95, Alternative alt = Alternative.TwoSided)
     {
-        if (n <= 0 || x < 0 || x > n || p0 is < 0 or > 1 || conf is <= 0 or >= 1)
+        if (n <= 0 || x < 0 || x > n || p0 is <= 0 or >= 1 || conf is <= 0 or >= 1)
             throw new ArgumentException("Proportion inputs require 0 ≤ x ≤ n, n > 0, and valid p0/confidence.");
         double phat = (double)x / n;
         double seTest = Math.Sqrt(p0 * (1 - p0) / n);
@@ -179,8 +179,8 @@ public static class HypothesisTests
         return alt switch
         {
             Alternative.Less => d.CumulativeDistribution(t),
-            Alternative.Greater => 1 - d.CumulativeDistribution(t),
-            _ => 2 * (1 - d.CumulativeDistribution(Math.Abs(t))),
+            Alternative.Greater => d.CumulativeDistribution(-t),
+            _ => 2 * d.CumulativeDistribution(-Math.Abs(t)),
         };
     }
 
@@ -190,8 +190,8 @@ public static class HypothesisTests
         return alt switch
         {
             Alternative.Less => Normal.CDF(0, 1, z),
-            Alternative.Greater => 1 - Normal.CDF(0, 1, z),
-            _ => 2 * (1 - Normal.CDF(0, 1, Math.Abs(z))),
+            Alternative.Greater => Normal.CDF(0, 1, -z),
+            _ => 2 * Normal.CDF(0, 1, -Math.Abs(z)),
         };
     }
 
@@ -225,7 +225,11 @@ public static class HypothesisTests
     }
 
     private static double ChiUpperTail(double x, int df) =>
-        df <= 0 ? double.NaN : 1 - new ChiSquared(df).CumulativeDistribution(x);
+        df <= 0 ? double.NaN : MathNet.Numerics.SpecialFunctions.GammaUpperRegularized(df / 2.0, x / 2.0);
+
+    internal static double FUpperTail(double f, int d1, int d2) =>
+        double.IsNaN(f) ? double.NaN : f <= 0 ? 1 :
+        MathNet.Numerics.SpecialFunctions.BetaRegularized(d2 / 2.0, d1 / 2.0, 1 / (1 + (double)d1 / d2 * f));
 
     private static double Mean(double[] x)
     {

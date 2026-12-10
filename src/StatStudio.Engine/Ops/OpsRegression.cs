@@ -40,7 +40,7 @@ internal static class OpsRegression
         var xn = StrReq(req, "x"); var yn = StrReq(req, "y");
         int degree = Int(req, "degree", 2);
         var (xs, ys) = Columns.Pairwise(Require(ws, xn), Require(ws, yn));
-        if (xs.Length <= degree + 1) throw new ArgumentException("Not enough points for that degree.");
+        if (degree < 1 || degree >= xs.Length - 1) throw new ArgumentException("Not enough points for that degree.");
         var r = RegressionExtensions.Polynomial(xs, ys, degree, xn, yn);
         res.StatusTitle = "Polynomial Regression";
         res.SessionText = Out.Raw(RegressionFormatter.Format(r));

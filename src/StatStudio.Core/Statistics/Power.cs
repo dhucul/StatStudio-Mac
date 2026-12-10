@@ -61,8 +61,8 @@ public static class Power
         return alt switch
         {
             Alternative.Less => Normal.CDF(p1, altSe, lower),
-            Alternative.Greater => 1 - Normal.CDF(p1, altSe, upper),
-            _ => Normal.CDF(p1, altSe, lower) + 1 - Normal.CDF(p1, altSe, upper),
+            Alternative.Greater => Normal.CDF(0, 1, (p1 - upper) / altSe),
+            _ => Normal.CDF(p1, altSe, lower) + Normal.CDF(0, 1, (p1 - upper) / altSe),
         };
     }
 

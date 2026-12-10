@@ -19,6 +19,12 @@ if [[ "${1:-}" == "--rebuild" || ! -d "$APP" ]]; then
     bash "$REPO/scripts/build-mac.sh"
 fi
 
+bundle_version="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$APP/Contents/Info.plist")"
+if [[ "$bundle_version" != "$VERSION" ]]; then
+    echo "Bundle version $bundle_version differs from package version $VERSION. Use --rebuild." >&2
+    exit 1
+fi
+
 echo "==> Staging app for packaging"
 ROOT="$DIST/pkgroot"
 RES="$DIST/pkgres"

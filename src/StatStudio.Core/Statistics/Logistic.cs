@@ -63,7 +63,7 @@ public static class Logistic
         {
             double se = Math.Sqrt(Math.Max(0, xtwxInv![j, j]));
             double z = se > 0 ? coefs[j] / se : double.NaN;
-            double pv = 2 * (1 - Normal.CDF(0, 1, Math.Abs(z)));
+            double pv = 2 * Normal.CDF(0, 1, -Math.Abs(z));
             double or = j == 0 ? double.NaN : Math.Exp(coefs[j]);
             terms.Add(new LogisticTerm(names[j], coefs[j], se, z, pv, or));
         }

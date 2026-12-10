@@ -22,7 +22,7 @@ public static class VarianceTests
         int df1 = n1 - 1, df2 = n2 - 1;
         var dist = new FisherSnedecor(df1, df2);
         double cdf = dist.CumulativeDistribution(f);
-        double p = 2 * Math.Min(cdf, 1 - cdf);
+        double p = 2 * Math.Min(cdf, HypothesisTests.FUpperTail(f, df1, df2));
 
         double alpha = 1 - conf;
         double fLo = new FisherSnedecor(df1, df2).InverseCumulativeDistribution(alpha / 2);
@@ -59,7 +59,7 @@ public static class VarianceTests
             double bNum = (N - k) * Math.Log(pooledVar) - sumLn;
             double c = 1 + (used.Sum(g => 1.0 / (g.Values.Length - 1)) - 1.0 / (N - k)) / (3.0 * (k - 1));
             bartlett = bNum / c;
-            bartlettP = 1 - new ChiSquared(bartlettDf).CumulativeDistribution(bartlett);
+            bartlettP = MathNet.Numerics.SpecialFunctions.GammaUpperRegularized(bartlettDf / 2.0, Math.Max(0, bartlett) / 2.0);
         }
 
         // Levene (Brown-Forsythe): one-way ANOVA on |x − group median|

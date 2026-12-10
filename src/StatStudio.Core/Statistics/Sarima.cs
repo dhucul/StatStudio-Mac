@@ -22,7 +22,7 @@ public static class Sarima
         if (p < 0 || q < 0 || sp < 0 || sq < 0 || d < 0 || sd < 0 ||
             p > 5 || q > 5 || sp > 3 || sq > 3 || d > 2 || sd > 1)
             throw new ArgumentException("SARIMA orders out of range (p,q ≤ 5; P,Q ≤ 3; d ≤ 2; D ≤ 1).");
-        if (forecasts < 0) throw new ArgumentException("Forecast count must be non-negative.");
+        if (forecasts is < 0 or > 100_000) throw new ArgumentException("Forecast count must be from 0 through 100,000.");
 
         // Difference: regular d times, then seasonal D times — recording each stage for integration.
         var stages = new List<(int Lag, double[] Pre)>();
@@ -262,7 +262,7 @@ public static class Sarima
         double s = idx < se.Length ? se[idx] : double.NaN;
         idx++;
         double tv = s > 0 ? coef / s : double.NaN;
-        double pv = !double.IsNaN(tv) ? 2 * (1 - t.CumulativeDistribution(Math.Abs(tv))) : double.NaN;
+        double pv = !double.IsNaN(tv) ? 2 * t.CumulativeDistribution(-Math.Abs(tv)) : double.NaN;
         return new ArimaTerm(name, coef, s, tv, pv);
     }
 }

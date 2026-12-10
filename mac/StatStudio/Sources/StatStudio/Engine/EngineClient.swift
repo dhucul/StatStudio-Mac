@@ -5,6 +5,7 @@ enum EngineError: Error, CustomStringConvertible {
     case notFound
     case eof
     case timeout
+    case frameTooLarge
     case disconnected
     case responseMismatch(expected: Int, actual: Int)
     var description: String {
@@ -12,6 +13,7 @@ enum EngineError: Error, CustomStringConvertible {
         case .notFound: return "engine helper not found (set STATSTUDIO_ENGINE or STATSTUDIO_ENGINE_DLL, or bundle it under Resources/Engine)"
         case .eof: return "engine closed the connection"
         case .timeout: return "engine response timed out"
+        case .frameTooLarge: return "engine message exceeds the size limit"
         case .disconnected: return "engine connection is unavailable"
         case .responseMismatch(let expected, let actual):
             return "engine response ID mismatch (expected \(expected), received \(actual))"
@@ -23,14 +25,20 @@ private final class ReadCompletion: @unchecked Sendable {
     private let lock = NSLock()
     private var continuation: CheckedContinuation<Data, Error>?
 
-    init(_ continuation: CheckedContinuation<Data, Error>) {
+    private let timer = DispatchSource.makeTimerSource(queue: .global(qos: .userInitiated))
+
+    init(_ continuation: CheckedContinuation<Data, Error>, deadline: DispatchTime) {
         self.continuation = continuation
+        timer.schedule(deadline: deadline)
+        timer.setEventHandler { [weak self] in self?.resume(throwing: EngineError.timeout) }
+        timer.activate()
     }
 
     func resume(returning data: Data) {
         lock.lock()
         let pending = continuation
         continuation = nil
+        timer.cancel()
         lock.unlock()
         pending?.resume(returning: data)
     }
@@ -39,6 +47,7 @@ private final class ReadCompletion: @unchecked Sendable {
         lock.lock()
         let pending = continuation
         continuation = nil
+        timer.cancel()
         lock.unlock()
         pending?.resume(throwing: error)
     }
@@ -125,13 +134,14 @@ actor EngineClient {
         let req = EngineRequest(id: counter, op: op, worksheet: worksheet,
                                 params: params.isEmpty ? nil : params)
         var data = try JSONEncoder().encode(req)
+        guard data.count <= 32 * 1024 * 1024 else { throw EngineError.frameTooLarge }
         data.append(0x0a)
         let mayRetry = op != "export" && op != "project.save"
         for attempt in 0...1 {
             do {
                 try startIfNeeded()
                 guard let writer = inWrite else { throw EngineError.disconnected }
-                let deadline = Date().addingTimeInterval(responseTimeout)
+                let deadline = DispatchTime.now() + responseTimeout
                 try await writeRequest(data, to: writer, deadline: deadline)
                 let line = try await readLine(deadline: deadline)
                 let response = try JSONDecoder().decode(EngineResponse.self, from: line)
@@ -141,6 +151,7 @@ actor EngineClient {
                 return response
             } catch {
                 resetConnection()
+                if case EngineError.frameTooLarge = error { throw error }
                 if attempt == 0 && mayRetry { continue }
                 throw error
             }
@@ -148,35 +159,34 @@ actor EngineClient {
         throw EngineError.disconnected
     }
 
-    private func writeRequest(_ data: Data, to writer: FileHandle, deadline: Date) async throws {
+    private func writeRequest(_ data: Data, to writer: FileHandle, deadline: DispatchTime) async throws {
         let _: Data = try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Data, Error>) in
-            let completion = ReadCompletion(continuation)
+            let completion = ReadCompletion(continuation, deadline: deadline)
             DispatchQueue.global(qos: .userInitiated).async {
                 do { try writer.write(contentsOf: data); completion.resume(returning: Data()) }
                 catch { completion.resume(throwing: error) }
             }
-            DispatchQueue.global(qos: .userInitiated).asyncAfter(deadline: .now() + max(0, deadline.timeIntervalSinceNow)) {
-                completion.resume(throwing: EngineError.timeout)
-            }
         }
     }
 
-    private func readLine(deadline: Date) async throws -> Data {
+    private func readLine(deadline: DispatchTime) async throws -> Data {
         // One deadline for the whole response. Re-arming the timeout per chunk lets an
         // engine that dribbles a byte at a time hold the connection open forever.
+        var scanned = 0
         while true {
-            if let nl = buffer.firstIndex(of: 0x0a) {
+            let offset = buffer.index(buffer.startIndex, offsetBy: scanned)
+            if let nl = buffer[offset...].firstIndex(of: 0x0a) {
                 let line = buffer.subdata(in: buffer.startIndex..<nl)
                 buffer.removeSubrange(buffer.startIndex...nl)
+                scanned = 0
                 if line.isEmpty { continue }
                 return line
             }
             guard let reader = outRead else { throw EngineError.disconnected }
-            let remaining = deadline.timeIntervalSinceNow
-            guard remaining > 0 else { throw EngineError.timeout }
+            guard DispatchTime.now() < deadline else { throw EngineError.timeout }
             let chunk = try await withCheckedThrowingContinuation {
                 (continuation: CheckedContinuation<Data, Error>) in
-                let completion = ReadCompletion(continuation)
+                let completion = ReadCompletion(continuation, deadline: deadline)
                 // A readability handler parks no thread in a blocking read, so a timed-out
                 // request cannot strand one on a descriptor we are about to release — and
                 // cannot have its orphaned read steal bytes from the next pipe if the fd
@@ -186,11 +196,13 @@ actor EngineClient {
                     handle.readabilityHandler = nil
                     completion.resume(returning: handle.availableData)
                 }
-                DispatchQueue.global(qos: .userInitiated).asyncAfter(deadline: .now() + remaining) {
-                    completion.resume(throwing: EngineError.timeout)
-                }
             }
             if chunk.isEmpty { throw EngineError.eof }
+            scanned = buffer.count
+            let remainingCapacity = 64 * 1024 * 1024 - scanned
+            if chunk.count > remainingCapacity && !chunk.prefix(remainingCapacity + 1).contains(0x0a) {
+                throw EngineError.frameTooLarge
+            }
             buffer.append(chunk)
         }
     }
@@ -207,6 +219,6 @@ actor EngineClient {
         // Deliberately not closed here: an in-flight handler still holds this handle, so
         // releasing our reference lets it close on deinit once nothing is using it.
         outRead = nil
-        buffer.removeAll(keepingCapacity: true)
+        buffer = Data()
     }
 }

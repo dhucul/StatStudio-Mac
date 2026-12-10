@@ -42,8 +42,10 @@ public sealed class DataColumn
 
     public void Set(int row, string? raw)
     {
+        ArgumentOutOfRangeException.ThrowIfNegative(row);
+        var value = Clean(raw);
         while (_cells.Count <= row) _cells.Add(null);
-        _cells[row] = Clean(raw);
+        _cells[row] = value;
     }
 
     public void Clear() => _cells.Clear();
@@ -52,7 +54,7 @@ public sealed class DataColumn
     public bool IsMissing(int row)
     {
         var s = this[row];
-        return string.IsNullOrWhiteSpace(s) || s == "*";
+        return string.IsNullOrWhiteSpace(s) || s?.Trim() == "*";
     }
 
     /// <summary>Parsed numeric values with missing cells skipped (order preserved).</summary>
@@ -98,15 +100,16 @@ public sealed class DataColumn
 
     internal static bool TryParse(string? s, out double value) =>
         double.TryParse(s, NumberStyles.Float | NumberStyles.AllowThousands,
-            CultureInfo.InvariantCulture, out value);
+            CultureInfo.InvariantCulture, out value) && double.IsFinite(value);
 
-    private static string? Clean(string? raw)
+    private string? Clean(string? raw)
     {
+        if (Type == ColumnType.Text) return raw;
         var text = raw?.Trim();
         if (double.TryParse(text, NumberStyles.Float | NumberStyles.AllowThousands,
             CultureInfo.InvariantCulture, out var value) && !double.IsFinite(value))
             throw new FormatException($"Non-finite numeric cell '{text}'. Use * for missing data.");
-        return text;
+        return raw;
     }
 
     /// <summary>Keep time positions intact; ignore only unused trailing cells.</summary>

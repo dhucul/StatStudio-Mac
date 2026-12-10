@@ -159,4 +159,28 @@ final class AuditTests: XCTestCase {
         coordinator.finishCellEdit(newField)
         XCTAssertEqual(model.worksheet.rows[0][0], "3")
     }
+
+    @MainActor
+    func testUnchangedCellDoesNotInvalidateReplacement() async throws {
+        let (root, client) = try helper { root in """
+        IFS= read -r request
+        touch '\(root.path)/received'
+        while [ ! -f '\(root.path)/release' ]; do sleep 0.01; done
+        printf '%s\\n' '{"id":1,"ok":true,"worksheet":{"name":"Applied","columns":[{"name":"A","cells":["2"]}]}}'
+        """ }
+        defer { try? FileManager.default.removeItem(at: root) }
+        let model = AppModel(engine: client, loadSamplesOnInit: false)
+        model.finishWorksheetEditing = {}
+        model.setWorksheet(WorksheetModel(name: "Original", columnNames: ["A"], rows: [["1"]]))
+        let operation = Task { await model.run(op: "calc.evaluate") }
+        try await waitForFile(root.appendingPathComponent("received"))
+        let coordinator = WorksheetGridView.Coordinator(model)
+        let field = NSTextField(string: "1")
+        coordinator.beginCellEdit(field, row: 0, col: 0)
+        coordinator.finishCellEdit(field)
+        try Data().write(to: root.appendingPathComponent("release"))
+        await operation.value
+        XCTAssertEqual(model.worksheet.name, "Applied")
+        await client.shutdown()
+    }
 }

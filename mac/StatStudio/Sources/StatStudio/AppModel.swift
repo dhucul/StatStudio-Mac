@@ -126,10 +126,17 @@ final class AppModel: ObservableObject {
         let header = NSButton(checkboxWithTitle: "First row contains column names", target: nil, action: nil)
         header.state = .on
         header.sizeToFit()
-        panel.accessoryView = header
+        let detect = NSButton(checkboxWithTitle: "Auto-detect text delimiter (including semicolon)", target: nil, action: nil)
+        let options = NSStackView(views: [header, detect])
+        options.orientation = .vertical
+        options.alignment = .leading
+        options.frame.size = options.fittingSize
+        panel.accessoryView = options
         if panel.runModal() == .OK, let url = panel.url {
             let hasHeader = header.state == .on
-            Task { await run(op: "import", params: ["path": .string(url.path), "hasHeader": .bool(hasHeader)]) }
+            let detectDelimiter = detect.state == .on
+            Task { await run(op: "import", params: ["path": .string(url.path), "hasHeader": .bool(hasHeader),
+                                                    "detectDelimiter": .bool(detectDelimiter)]) }
         }
     }
 
@@ -191,7 +198,14 @@ final class AppModel: ObservableObject {
         do {
             finishWorksheetEditing()
             let snapshotRevision = worksheetRevision
-            let snapshot = worksheet.toDTO()
+            let snapshot: WorksheetDTO?
+            switch op {
+            case "import", "project.load", "samples.load", "doe.factorial.create", "doe.fractional.create",
+                 "doe.rsm.create", "doe.mixture.create", "prop.one", "prop.two", "bayes.prop", "power", "fisher":
+                snapshot = nil
+            default:
+                snapshot = worksheet.toDTO()
+            }
             let res = try await engine.send(op: op, worksheet: snapshot, params: params)
             guard !Task.isCancelled, epoch == operationEpoch else { return }
             guard res.ok else {

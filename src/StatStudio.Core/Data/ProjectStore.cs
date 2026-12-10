@@ -7,6 +7,7 @@ namespace StatStudio.Core.Data;
 public sealed class ProjectDto
 {
     public string Name { get; set; } = "Worksheet 1";
+    [JsonRequired]
     public List<ColumnDto> Columns { get; set; } = new();
 }
 
@@ -14,6 +15,7 @@ public sealed class ColumnDto
 {
     public string Name { get; set; } = "";
     public ColumnType Type { get; set; } = ColumnType.Numeric;
+    [JsonRequired]
     public List<string?> Cells { get; set; } = new();
 }
 
@@ -45,11 +47,17 @@ public static class ProjectStore
 
     public static Worksheet Load(string path)
     {
-        var dto = JsonSerializer.Deserialize<ProjectDto>(File.ReadAllText(path), Options)
-                  ?? new ProjectDto();
+        using var reader = WorksheetIo.OpenText(path);
+        var dto = JsonSerializer.Deserialize<ProjectDto>(reader.ReadToEnd(), Options)
+                  ?? throw new FormatException("A project must contain a worksheet object.");
+        if (dto.Columns is null) throw new FormatException("Project columns must be an array.");
+        Worksheet.CheckSize(dto.Columns.Count == 0 ? 0 : dto.Columns.Max(c => c?.Cells?.Count ?? 0),
+            dto.Columns.Count);
         var ws = new Worksheet { Name = dto.Name };
         foreach (var cd in dto.Columns)
         {
+            if (cd is null || string.IsNullOrWhiteSpace(cd.Name) || cd.Cells is null || !Enum.IsDefined(cd.Type))
+                throw new FormatException("Invalid project column name, type or cells.");
             var col = ws.AddColumn(cd.Name, cd.Type);
             foreach (var v in cd.Cells) col.Add(v);
         }

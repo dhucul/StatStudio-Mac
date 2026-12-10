@@ -34,7 +34,7 @@ public static class FishersExact
 
         int r1 = a + b, r2 = c + d, c1 = a + c, n = a + b + c + d;
         int lo = Math.Max(0, c1 - r2), hi = Math.Min(r1, c1);
-        double or = (b == 0 || c == 0) ? double.PositiveInfinity : (double)a * d / ((double)b * c);
+        double or = (double)a * d / ((double)b * c);
 
         // Enumerating the support costs one term per point; on a huge table that would
         // stall the engine (which serves requests one at a time).
@@ -44,11 +44,13 @@ public static class FishersExact
             return new FisherResult(a, b, c, d, twoSided, less, greater, or, Approximate: true);
         }
 
+        if (lo == hi) return new FisherResult(a, b, c, d, 1, 1, 1, or, Approximate: false);
         double lnDenominator = LnChoose(n, c1);   // loop-invariant
         double pObs = HyperProb(a, r1, r2, c1, lnDenominator);
         double pTwo = 0, pLess = 0, pGreater = 0;
-        for (int x = lo; x <= hi; x++)
+        for (long position = lo; position <= hi; position++)
         {
+            int x = (int)position;
             double px = HyperProb(x, r1, r2, c1, lnDenominator);
             if (px <= pObs * (1 + 1e-7)) pTwo += px;
             if (x <= a) pLess += px;
@@ -76,7 +78,7 @@ public static class FishersExact
         double sd = Math.Sqrt(variance);
 
         double deviation = Math.Max(0, Math.Abs(a - mean) - 0.5);
-        double twoSided = Math.Min(1, 2 * (1 - Normal.CDF(0, 1, deviation / sd)));
+        double twoSided = Math.Min(1, 2 * Normal.CDF(0, 1, -deviation / sd));
         double less = Math.Min(1, Normal.CDF(0, 1, (a - mean + 0.5) / sd));
         double greater = Math.Min(1, Normal.CDF(0, 1, (mean - a + 0.5) / sd));
         return (twoSided, less, greater);

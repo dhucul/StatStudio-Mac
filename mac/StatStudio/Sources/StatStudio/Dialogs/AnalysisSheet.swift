@@ -133,10 +133,8 @@ struct AnalysisSheet: View {
         for field in spec.fields {
             switch field.kind {
             case .columns(let min, _):
-                let order = columns.map { $0.name }
-                let sel = (multi[field.key] ?? []).sorted {
-                    (order.firstIndex(of: $0) ?? 0) < (order.firstIndex(of: $1) ?? 0)
-                }
+                let selected = multi[field.key] ?? []
+                let sel = columns.map { $0.name }.filter { selected.contains($0) }
                 if sel.count < min {
                     errorMessage = "Select at least \(min) column\(min == 1 ? "" : "s") for “\(field.label)”."
                     return

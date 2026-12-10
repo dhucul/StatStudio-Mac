@@ -173,6 +173,8 @@ struct WorksheetGridView: NSViewRepresentable {
         private func commit(row: Int, col j: Int, value: String) {
             guard row >= 0, row < model.worksheet.rows.count,
                   j >= 0, j < model.worksheet.columnNames.count else { return }
+            let current = j < model.worksheet.rows[row].count ? model.worksheet.rows[row][j] : ""
+            guard current != value else { return }
             if j >= model.worksheet.rows[row].count {
                 let pad = j + 1 - model.worksheet.rows[row].count
                 model.worksheet.rows[row].append(contentsOf: Array(repeating: "", count: pad))

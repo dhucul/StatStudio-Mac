@@ -30,7 +30,7 @@ internal static class OpsTimeSeries
     {
         var (v, name) = Series(req);
         int len = PositiveInt(req, "length", 3);
-        if (v.Length <= len) throw new ArgumentException("Series shorter than the MA length.");
+        if (v.Length < len) throw new ArgumentException("Series shorter than the MA length.");
         var r = TimeSeries.MovingAverage(v, len, NonNegativeInt(req, "forecasts", 0));
         res.StatusTitle = $"Moving Average of {name}";
         res.SessionText = Out.Raw(TimeSeriesFormatters.Smoothing(r, name, v.Length));
@@ -75,7 +75,7 @@ internal static class OpsTimeSeries
     {
         var (v, name) = Series(req);
         int period = PositiveInt(req, "period", 12);
-        if (v.Length < 2 * period) throw new ArgumentException("Need at least two full seasons.");
+        if (period > v.Length / 2) throw new ArgumentException("Need at least two full seasons.");
         var r = TimeSeries.Decompose(v, period, Bool(req, "multiplicative"));
         res.StatusTitle = $"Decomposition of {name}";
         res.SessionText = Out.Raw(TimeSeriesFormatters.Decomposition(r, name));
@@ -89,7 +89,7 @@ internal static class OpsTimeSeries
         if (v.Length < 4) throw new ArgumentException("Need at least 4 points.");
         int maxLag = PositiveInt(req, "maxlag", Math.Min(20, v.Length - 1));
         if (maxLag >= v.Length) throw new ArgumentException("'maxlag' must be less than the series length.");
-        var r = TimeSeries.Autocorrelation(v, maxLag);
+        var r = TimeSeries.Autocorrelation(v, maxLag, includePartial: partial);
         var vals = partial ? r.Pacf : r.Acf;
         string lbl = partial ? "PACF" : "ACF";
         res.StatusTitle = $"{lbl} of {name}";

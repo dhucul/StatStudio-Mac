@@ -31,21 +31,34 @@ public static class Regression
         int p = k + 1;                      // params incl. intercept
         if (n <= p) throw new ArgumentException($"Need more than {p} observations for {k} predictor(s).");
 
-        var X = Matrix<double>.Build.Dense(n, p);
-        for (int i = 0; i < n; i++)
+        if (predictorNames.Count != k || predictors.Any(x => x.Length != n))
+            throw new ArgumentException("Predictor names and row counts must match the response.");
+        var X = Matrix<double>.Build.Dense(n, p, 1);
+        var transform = Matrix<double>.Build.DenseIdentity(p);
+        for (int j = 0; j < k; j++)
         {
-            X[i, 0] = 1.0;
-            for (int j = 0; j < k; j++) X[i, j + 1] = predictors[j][i];
+            var values = predictors[j];
+            var center = values.Average();
+            var scale = values.Max(v => Math.Abs(v - center));
+            if (!(scale > 0) || !double.IsFinite(scale))
+                throw new ArgumentException("Constant or unrepresentable predictor.");
+            for (int i = 0; i < n; i++) X[i, j + 1] = (values[i] - center) / scale;
+            transform[0, j + 1] = -center / scale;
+            transform[j + 1, j + 1] = 1 / scale;
         }
         var Y = Vector<double>.Build.DenseOfArray(y);
-
-        var Xt = X.Transpose();
-        var XtXinv = (Xt * X).Inverse();
-        var beta = XtXinv * (Xt * Y);
-        if (beta.Any(b => double.IsNaN(b) || double.IsInfinity(b)))
-            throw new ArgumentException(
-                "Cannot fit the model — the predictors are constant or collinear (singular design matrix).");
-        var fittedV = X * beta;
+        var qr = X.QR(MathNet.Numerics.LinearAlgebra.Factorization.QRMethod.Thin);
+        var rFactor = qr.R;
+        double tolerance = Math.Max(n, p) * 2.220446049250313e-16 * Math.Abs(rFactor[0, 0]);
+        if (rFactor.Diagonal().Any(v => Math.Abs(v) <= tolerance))
+            throw new ArgumentException("Cannot fit collinear predictors.");
+        var scaledBeta = qr.Solve(Y);
+        var beta = transform * scaledBeta;
+        if (beta.Any(v => !double.IsFinite(v)))
+            throw new ArgumentException("Regression coefficients exceed the numeric range.");
+        var covarianceRoot = transform * rFactor.Inverse();
+        var XtXinv = covarianceRoot * covarianceRoot.Transpose();
+        var fittedV = X * scaledBeta;
         var residV = Y - fittedV;
 
         double sse = residV.DotProduct(residV);
@@ -59,7 +72,7 @@ public static class Regression
         double s = Math.Sqrt(mse);
         double f = mse > 0 ? msr / mse : double.NaN;
         double pF = (dfReg > 0 && dfErr > 0 && !double.IsNaN(f))
-            ? 1 - new FisherSnedecor(dfReg, dfErr).CumulativeDistribution(f)
+            ? HypothesisTests.FUpperTail(f, dfReg, dfErr)
             : double.NaN;
 
         double r2 = sst > 0 ? ssr / sst : double.NaN;
@@ -75,7 +88,7 @@ public static class Regression
             double se = Math.Sqrt(Math.Max(0, mse * XtXinv[j, j]));
             double t = se > 0 ? coefs[j] / se : double.NaN;
             double pv = (tDist != null && !double.IsNaN(t))
-                ? 2 * (1 - tDist.CumulativeDistribution(Math.Abs(t))) : double.NaN;
+                ? 2 * tDist.CumulativeDistribution(-Math.Abs(t)) : double.NaN;
             terms.Add(new RegressionTerm(names[j], coefs[j], se, t, pv));
         }
 

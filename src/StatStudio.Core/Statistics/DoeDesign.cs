@@ -22,7 +22,10 @@ public static class DoeDesign
         bool randomize = true, int seed = 12345)
     {
         if (k < 2 || k > 7) throw new ArgumentException("Number of factors must be 2..7.");
-        if (replicates < 1) replicates = 1;
+        if (replicates < 1 || centerPoints < 0)
+            throw new ArgumentException("Replicates must be positive and center points non-negative.");
+        if (((1L << k) + centerPoints) * replicates > 100_000)
+            throw new ArgumentException("Design exceeds 100,000 runs.");
 
         int baseRuns = 1 << k;
         var corner = new List<double[]>(baseRuns);

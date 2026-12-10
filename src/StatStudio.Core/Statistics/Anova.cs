@@ -45,7 +45,7 @@ public static class Anova
         double msError = dfError > 0 ? ssError / dfError : double.NaN;
         double f = msError > 0 ? msFactor / msError : double.NaN;
         double p = (dfError > 0 && !double.IsNaN(f))
-            ? 1 - new FisherSnedecor(dfFactor, dfError).CumulativeDistribution(f)
+            ? HypothesisTests.FUpperTail(f, dfFactor, dfError)
             : double.NaN;
 
         double pooledSd = dfError > 0 ? Math.Sqrt(msError) : double.NaN;

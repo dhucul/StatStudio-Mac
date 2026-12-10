@@ -56,7 +56,8 @@ PLIST
 printf 'APPL????' > "$APP/Contents/PkgInfo"
 
 echo "==> Ad-hoc signing"
-codesign --force --deep --sign - "$APP" >/dev/null 2>&1 || echo "   (ad-hoc sign skipped/failed — app still runs locally)"
+codesign --force --deep --sign - "$APP"
+codesign --verify --deep --strict "$APP"
 
 if [[ "${1:-}" == "--dmg" ]]; then
     echo "==> Building .dmg"

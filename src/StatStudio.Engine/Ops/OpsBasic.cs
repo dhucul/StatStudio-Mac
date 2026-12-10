@@ -59,7 +59,7 @@ internal static class OpsBasic
 
     public static void OneProportion(EngineRequest req, EngineResponse res)
     {
-        double p0 = Probability(req, "p0", 0.5);
+        double p0 = Probability(req, "p0", 0.5, open: true);
         int events = NonNegativeInt(req, "events1", 0);
         int trials = PositiveInt(req, "trials1", 1);
         if (events > trials) throw new ArgumentException("'events1' cannot exceed 'trials1'.");

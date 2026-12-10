@@ -14,9 +14,13 @@ internal static class WorksheetBridge
     public static Worksheet FromDto(WorksheetDto? dto)
     {
         var ws = new Worksheet { Name = string.IsNullOrEmpty(dto?.Name) ? "Worksheet 1" : dto!.Name };
-        if (dto is null || dto.Columns.Count == 0) return ws;
+        if (dto is null) return ws;
+        if (dto.Columns is null || dto.Columns.Any(c => c is null || c.Cells is null))
+            throw new ArgumentException("Worksheet columns and cell arrays must be present.");
+        if (dto.Columns.Count == 0) return ws;
 
         int rowCount = dto.Columns.Max(c => c.Cells.Count);
+        Worksheet.CheckSize(rowCount, dto.Columns.Count);
 
         // Index of the last row holding any value, so trailing blank rows (the empty
         // editing padding) are dropped; interior blanks stay as genuine missing values.
@@ -30,15 +34,18 @@ internal static class WorksheetBridge
         foreach (var c in dto.Columns)
         {
             var col = ws.AddColumn(string.IsNullOrEmpty(c.Name) ? null : c.Name);
+            if (c.Type is not null)
+            {
+                if (!Enum.TryParse<ColumnType>(c.Type, ignoreCase: true, out var declared) || !Enum.IsDefined(declared))
+                    throw new ArgumentException($"Unknown column type '{c.Type}'.");
+                col.Type = declared;
+            }
             for (int r = 0; r <= last; r++)
             {
                 var v = r < c.Cells.Count ? c.Cells[r] : null;
                 col.Add(string.IsNullOrEmpty(v) ? null : v);
             }
             if (c.Type is null) col.Type = col.LooksNumeric() ? ColumnType.Numeric : ColumnType.Text;
-            else if (Enum.TryParse<ColumnType>(c.Type, ignoreCase: true, out var declared) && Enum.IsDefined(declared))
-                col.Type = declared;
-            else throw new ArgumentException($"Unknown column type '{c.Type}'.");
         }
         return ws;
     }
